@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -6,8 +7,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import Config
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_I3X_SERVER = _REPO_ROOT / "i3X" / "demo" / "server"
+_env_path = os.environ.get("I3X_SERVER_PATH", "")
+if _env_path:
+    _I3X_SERVER = Path(_env_path)
+else:
+    _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+    _I3X_SERVER = _REPO_ROOT / "i3X" / "demo" / "server"
 if str(_I3X_SERVER) not in sys.path:
     sys.path.insert(0, str(_I3X_SERVER))
 
