@@ -15,11 +15,11 @@ DOMAIN = "i3x_gateway"
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .api import create_app
     from .config import Config
-    from .data_sources.stub import StubDataSource
+    from .data_sources.ha_data_source import HADataSource
 
     config = Config()
-    stub = StubDataSource()
-    app = create_app(config, stub)
+    data_source = HADataSource(ha_url=config.ha_url, ha_token=config.ha_token)
+    app = create_app(config, data_source, hass=hass)
     uv_config = uvicorn.Config(app, host="0.0.0.0", port=config.i3x_port, log_level="info")
     server = uvicorn.Server(uv_config)
 
