@@ -1,0 +1,10 @@
+{
+  "domain": "i3x_gateway",
+  "name": "i3x Gateway",
+  "version": "0.1.0",
+  "documentation": "https://github.com/YOUR_ORG/i3x_homeassistant",
+  "requirements": [],
+  "dependencies": [],
+  "codeowners": [],
+  "iot_class": "local_push"
+}
