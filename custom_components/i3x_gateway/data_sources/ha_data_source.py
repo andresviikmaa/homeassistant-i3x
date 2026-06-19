@@ -59,14 +59,31 @@ def _make_vqt(state: Dict[str, Any]) -> Dict[str, Any]:
     return {"value": value, "quality": quality, "timestamp": timestamp}
 
 
-class HADataSource(I3XDataSource):
-    """I3XDataSource backed by the Home Assistant REST API."""
+def _ha_state_to_dict(state: Any) -> Dict[str, Any]:
+    """Convert a HA StateMachine State object to the REST-API-equivalent dict."""
+    ts = state.last_changed.isoformat()
+    if ts.endswith("+00:00"):
+        ts = ts[:-6] + "Z"
+    elif not ts.endswith("Z"):
+        ts += "Z"
+    return {
+        "entity_id": state.entity_id,
+        "state": state.state,
+        "attributes": dict(state.attributes),
+        "last_changed": ts,
+    }
 
-    def __init__(self, ha_url: str, ha_token: str) -> None:
+
+class HADataSource(I3XDataSource):
+    """I3XDataSource backed by hass.states (inside HA) or the HA REST API (dev/test)."""
+
+    def __init__(self, ha_url: str, ha_token: str, hass: Optional[Any] = None) -> None:
         self._ha_url = ha_url.rstrip("/")
+        self._hass = hass
+        headers = {"Authorization": f"Bearer {ha_token}"} if ha_token else {}
         self._client = httpx.Client(
             base_url=self._ha_url,
-            headers={"Authorization": f"Bearer {ha_token}"},
+            headers=headers,
             timeout=10.0,
         )
         self._update_callback: Optional[Callable] = None
@@ -102,12 +119,29 @@ class HADataSource(I3XDataSource):
     def get_relationship_type_by_id(self, element_id: str) -> Optional[Dict[str, Any]]:
         return None
 
-    # ── Instances ──────────────────────────────────────────────────────────────
+    # ── State fetching (hass.states when inside HA, HTTP otherwise) ────────────
 
     def _fetch_all_states(self) -> List[Dict[str, Any]]:
+        if self._hass is not None:
+            return [_ha_state_to_dict(s) for s in self._hass.states.async_all()]
         response = self._client.get("/api/states")
         response.raise_for_status()
         return response.json()
+
+    def _fetch_state(self, entity_id: str) -> Optional[Dict[str, Any]]:
+        if self._hass is not None:
+            state = self._hass.states.get(entity_id)
+            return _ha_state_to_dict(state) if state is not None else None
+        try:
+            response = self._client.get(f"/api/states/{entity_id}")
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"HA REST error fetching {entity_id}: {exc}") from exc
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.json()
+
+    # ── Instances ──────────────────────────────────────────────────────────────
 
     def get_instances(
         self, type_id: Optional[str] = None, root: bool = False
@@ -130,14 +164,8 @@ class HADataSource(I3XDataSource):
         domain = element_id.split(".")[0]
         if domain not in SUPPORTED_DOMAINS:
             return None
-        try:
-            response = self._client.get(f"/api/states/{element_id}")
-        except httpx.HTTPError as exc:
-            raise RuntimeError(f"HA REST error fetching {element_id}: {exc}") from exc
-        if response.status_code == 404:
-            return None
-        response.raise_for_status()
-        return _make_instance(response.json())
+        state = self._fetch_state(element_id)
+        return _make_instance(state) if state is not None else None
 
     def get_related_instances(
         self, element_id: str, relationship_type: Optional[str] = None
@@ -157,14 +185,9 @@ class HADataSource(I3XDataSource):
         maxDepth: int = 1,
         returnHistory: bool = False,
     ) -> Optional[Dict[str, Any]]:
-        try:
-            response = self._client.get(f"/api/states/{element_id}")
-        except httpx.HTTPError as exc:
-            raise RuntimeError(f"HA REST error fetching {element_id}: {exc}") from exc
-        if response.status_code == 404:
+        state = self._fetch_state(element_id)
+        if state is None:
             return None
-        response.raise_for_status()
-        state = response.json()
         return {element_id: {"data": [_make_vqt(state)]}}
 
     def get_instance_extra_attributes(self, element_id: str) -> Optional[Dict[str, Any]]:

@@ -41,7 +41,9 @@ def register_auth_middleware(app: FastAPI) -> None:
         # Validate token against HA's /api/ endpoint
         ha_url = request.app.state.app_config.get("ha_url", "http://localhost:8123")
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
+            # verify=False avoids blocking SSL cert-load (load_verify_locations) on the event loop;
+            # HA is accessed over plain HTTP in all supported deployment modes.
+            async with httpx.AsyncClient(timeout=5.0, verify=False) as client:
                 resp = await client.get(
                     f"{ha_url}/api/",
                     headers={"Authorization": f"Bearer {token}"},

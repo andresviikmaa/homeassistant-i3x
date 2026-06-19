@@ -6,4 +6,10 @@ class Config(BaseSettings):
 
     ha_token: str = ""
     ha_url: str = "http://localhost:8123"
-    i3x_port: int = 8000
+    # HA OS / Supervised installs inject this automatically into the Core process
+    supervisor_token: str = ""
+
+    @property
+    def effective_token(self) -> str:
+        """Return HA_TOKEN if set, otherwise fall back to SUPERVISOR_TOKEN."""
+        return self.ha_token or self.supervisor_token
