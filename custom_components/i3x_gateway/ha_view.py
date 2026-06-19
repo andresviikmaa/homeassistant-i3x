@@ -30,7 +30,9 @@ class I3xGatewayView(HomeAssistantView):
             k: v for k, v in request.headers.items() if k.lower() not in skip_req_headers
         }
 
-        async with httpx.AsyncClient(transport=self._transport, base_url="http://i3x") as client:
+        async with httpx.AsyncClient(
+            transport=self._transport, base_url="http://i3x", timeout=30.0
+        ) as client:
             proxied = await client.request(
                 method=request.method,
                 url=url,

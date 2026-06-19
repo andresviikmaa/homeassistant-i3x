@@ -1,6 +1,6 @@
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 # i3X demo server must be on sys.path for routers.*, data_sources.*, models.*
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -27,15 +27,9 @@ async def i3x_client(hass, hass_client, enable_custom_integrations):
     entry = MockConfigEntry(domain=DOMAIN)
     entry.add_to_hass(hass)
 
-    ok_resp = MagicMock()
-    ok_resp.status_code = 200
-    mock_http_client = AsyncMock()
-    mock_http_client.get = AsyncMock(return_value=ok_resp)
-
-    with patch("custom_components.i3x_gateway.auth.httpx.AsyncClient") as MockAsync:
-        MockAsync.return_value.__aenter__ = AsyncMock(return_value=mock_http_client)
-        MockAsync.return_value.__aexit__ = AsyncMock(return_value=False)
-
+    # Patch HA token validation — any Bearer token is accepted in tests.
+    # No-token requests still get 401 (middleware rejects before this is reached).
+    with patch.object(hass.auth, "async_validate_access_token", return_value=MagicMock()):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         yield await hass_client()

@@ -1,5 +1,6 @@
 import os
 import sys
+from datetime import timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -61,11 +62,7 @@ def _make_vqt(state: Dict[str, Any]) -> Dict[str, Any]:
 
 def _ha_state_to_dict(state: Any) -> Dict[str, Any]:
     """Convert a HA StateMachine State object to the REST-API-equivalent dict."""
-    ts = state.last_changed.isoformat()
-    if ts.endswith("+00:00"):
-        ts = ts[:-6] + "Z"
-    elif not ts.endswith("Z"):
-        ts += "Z"
+    ts = state.last_changed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z"
     return {
         "entity_id": state.entity_id,
         "state": state.state,

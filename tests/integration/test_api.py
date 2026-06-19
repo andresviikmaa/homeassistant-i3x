@@ -5,7 +5,6 @@ HADataSource always returns the HA namespace and six object types regardless
 of entity count; objects/value queries return failure for non-existent entities.
 """
 
-
 BEARER = {"Authorization": "Bearer test-token"}
 
 

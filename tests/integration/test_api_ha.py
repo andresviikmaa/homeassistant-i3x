@@ -6,7 +6,6 @@ that include a Bearer token receive 200; tests without a Bearer token still
 receive 401 (the middleware rejects before the mock is reached).
 """
 
-
 from custom_components.i3x_gateway.data_sources.ha_data_source import HA_NAMESPACE_URI
 
 BEARER = {"Authorization": "Bearer test-token"}

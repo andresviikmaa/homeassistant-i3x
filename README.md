@@ -2,9 +2,10 @@
 
 A Home Assistant custom component that exposes HA entities via the i3x API specification.
 
-The component runs a FastAPI/uvicorn server inside the HA process on a configurable port
-(default 8000). All i3x API endpoints (`/info`, `/namespaces`, `/objecttypes`, `/objects`,
-subscriptions, etc.) are served by reusing the i3x demo server routers from `i3X/demo/server/`.
+The component registers a `HomeAssistantView` on HA's built-in HTTP server. All i3x API
+endpoints (`/info`, `/namespaces`, `/objecttypes`, `/objects`, subscriptions, etc.) are served
+at `http://<ha-host>:8123/api/i3x_gateway/` by forwarding requests to the FastAPI ASGI app
+in-process via `httpx.ASGITransport` — no separate port or thread required.
 
 ## Quickstart
 
@@ -22,27 +23,10 @@ copy .env.example .env        # Windows
 cp .env.example .env          # Linux/Mac
 ```
 
-## Running standalone (without HA)
-
-```bash
-# From i3x_gateway/
-python -c "
-import sys
-from pathlib import Path
-sys.path.insert(0, str(Path('..') / 'i3X' / 'demo' / 'server'))
-from custom_components.i3x_gateway.config import Config
-from custom_components.i3x_gateway.data_sources.stub import StubDataSource
-from custom_components.i3x_gateway.api import create_app
-import uvicorn
-config = Config()
-app = create_app(config, StubDataSource())
-uvicorn.run(app, host='0.0.0.0', port=config.i3x_port)
-"
-```
-
-Verify: `curl http://localhost:8000/info`
-
 ## Tests
+
+Tests require Linux (the `homeassistant` package uses POSIX-only `fcntl`).
+Run in the provided devcontainer:
 
 ```bash
 pytest -v
@@ -60,4 +44,19 @@ ruff check custom_components/ tests/
 ```bash
 cp -r custom_components/i3x_gateway /path/to/ha/config/custom_components/
 # Restart HA, then: Settings → Integrations → Add → search "i3x Gateway"
+```
+
+## Migration note (S03)
+
+Prior to S03 the component served requests on a separate port (default 8000) via uvicorn.
+That port is gone. Update any i3x consumer base URLs from:
+
+```
+http://<ha-host>:8000/
+```
+
+to:
+
+```
+http://<ha-host>:8123/api/i3x_gateway/
 ```
