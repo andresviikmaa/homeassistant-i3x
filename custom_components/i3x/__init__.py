@@ -6,7 +6,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-DOMAIN = "i3x_gateway"
+DOMAIN = "i3x"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -20,14 +20,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             from .api import create_app
             from .config import Config
             from .data_sources.ha_data_source import HADataSource
-            from .ha_view import I3xGatewayView
+            from .ha_view import I3xView
 
             config = Config()
             data_source = HADataSource(
                 ha_url=config.ha_url, ha_token=config.effective_token, hass=hass
             )
             app = create_app(config, data_source, hass=hass)
-            return I3xGatewayView(app)
+            return I3xView(app)
 
         view = await hass.async_add_executor_job(_create_view)
         hass.http.register_view(view)

@@ -10,10 +10,10 @@ if TYPE_CHECKING:
     from aiohttp.web import Request
 
 
-class I3xGatewayView(HomeAssistantView):
-    url = "/api/i3x_gateway/{tail:.*}"
-    name = "api:i3x_gateway"
-    extra_urls = ["/api/i3x_gateway"]
+class I3xView(HomeAssistantView):
+    url = "/api/i3x/v1/{tail:.*}"
+    name = "api:i3x"
+    extra_urls = ["/api/i3x/v1"]
     requires_auth = False
     cors_allowed = True
 

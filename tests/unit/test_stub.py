@@ -1,4 +1,4 @@
-from custom_components.i3x_gateway.data_sources.stub import StubDataSource
+from custom_components.i3x.data_sources.stub import StubDataSource
 
 
 def test_stub_instantiation():

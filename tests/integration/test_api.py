@@ -9,7 +9,7 @@ BEARER = {"Authorization": "Bearer test-token"}
 
 
 async def test_info_returns_success(i3x_client):
-    resp = await i3x_client.get("/api/i3x_gateway/info")
+    resp = await i3x_client.get("/api/i3x/v1/info")
     assert resp.status == 200
     data = await resp.json()
     assert data["success"] is True
@@ -17,7 +17,7 @@ async def test_info_returns_success(i3x_client):
 
 
 async def test_namespaces_returns_ha_namespace(i3x_client):
-    resp = await i3x_client.get("/api/i3x_gateway/namespaces", headers=BEARER)
+    resp = await i3x_client.get("/api/i3x/v1/namespaces", headers=BEARER)
     assert resp.status == 200
     data = await resp.json()
     assert data["success"] is True
@@ -26,7 +26,7 @@ async def test_namespaces_returns_ha_namespace(i3x_client):
 
 
 async def test_objecttypes_returns_six_types(i3x_client):
-    resp = await i3x_client.get("/api/i3x_gateway/objecttypes", headers=BEARER)
+    resp = await i3x_client.get("/api/i3x/v1/objecttypes", headers=BEARER)
     assert resp.status == 200
     data = await resp.json()
     assert data["success"] is True
@@ -34,7 +34,7 @@ async def test_objecttypes_returns_six_types(i3x_client):
 
 
 async def test_objects_returns_empty_list(i3x_client):
-    resp = await i3x_client.get("/api/i3x_gateway/objects", headers=BEARER)
+    resp = await i3x_client.get("/api/i3x/v1/objects", headers=BEARER)
     assert resp.status == 200
     data = await resp.json()
     assert data["success"] is True
@@ -43,7 +43,7 @@ async def test_objects_returns_empty_list(i3x_client):
 
 async def test_query_values_not_found(i3x_client):
     resp = await i3x_client.post(
-        "/api/i3x_gateway/objects/value",
+        "/api/i3x/v1/objects/value",
         json={"elementIds": ["nonexistent-id"]},
         headers=BEARER,
     )
@@ -55,7 +55,7 @@ async def test_query_values_not_found(i3x_client):
 
 async def test_update_values_not_found(i3x_client):
     resp = await i3x_client.put(
-        "/api/i3x_gateway/objects/value",
+        "/api/i3x/v1/objects/value",
         json={"updates": [{"elementId": "nonexistent-id", "value": {"value": 42}}]},
         headers=BEARER,
     )
@@ -67,7 +67,7 @@ async def test_update_values_not_found(i3x_client):
 
 async def test_create_subscription_succeeds(i3x_client):
     resp = await i3x_client.post(
-        "/api/i3x_gateway/subscriptions",
+        "/api/i3x/v1/subscriptions",
         json={"clientId": "test-client"},
         headers=BEARER,
     )

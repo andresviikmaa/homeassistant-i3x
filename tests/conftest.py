@@ -12,7 +12,7 @@ if str(_I3X_SERVER) not in sys.path:
 import pytest  # noqa: E402
 from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: E402
 
-DOMAIN = "i3x_gateway"
+DOMAIN = "i3x"
 
 
 @pytest.fixture

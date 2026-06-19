@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Home Assistant i3X Server",
+        "description": "Add the Home Assistant i3X Server integration. The server port is controlled by the I3X_PORT environment variable (default: 8000)."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Only one instance of Home Assistant i3X Server can be configured."
+    }
+  }
+}

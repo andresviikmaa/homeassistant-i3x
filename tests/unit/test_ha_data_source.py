@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from custom_components.i3x_gateway.data_sources.ha_data_source import (
+from custom_components.i3x.data_sources.ha_data_source import (
     HA_NAMESPACE_URI,
     SUPPORTED_DOMAINS,
     HADataSource,
@@ -74,9 +74,7 @@ def _not_found():
 @pytest.fixture
 def mock_http():
     """Patch httpx.Client used inside ha_data_source module."""
-    with patch(
-        "custom_components.i3x_gateway.data_sources.ha_data_source.httpx.Client"
-    ) as MockClient:
+    with patch("custom_components.i3x.data_sources.ha_data_source.httpx.Client") as MockClient:
         mc = MagicMock()
         MockClient.return_value = mc
         yield mc

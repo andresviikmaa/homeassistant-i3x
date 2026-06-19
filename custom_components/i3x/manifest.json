@@ -1,6 +1,6 @@
 {
-  "domain": "i3x_gateway",
-  "name": "i3x Gateway",
+  "domain": "i3x",
+  "name": "Home Assistant i3X Server",
   "version": "0.1.0",
   "documentation": "https://github.com/YOUR_ORG/i3x_homeassistant",
   "requirements": [
