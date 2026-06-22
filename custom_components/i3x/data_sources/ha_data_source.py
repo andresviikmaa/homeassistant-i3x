@@ -179,18 +179,51 @@ class HADataSource(I3XDataSource):
             raise RuntimeError(f"HA REST error fetching areas: {exc}") from exc
 
     def _fetch_entity_area_map(self) -> Dict[str, Optional[str]]:
-        """Return {entity_id: area_id} for all HA entities. area_id is None when unassigned."""
+        """Return {entity_id: effective_area_id} for all HA entities.
+
+        Effective area: entity-level area_id takes precedence; falls back to
+        the parent device's area_id (HA commonly assigns areas at device level).
+        Returns None when neither entity nor device has an area assignment.
+        """
         if self._hass is not None:
+            from homeassistant.helpers.device_registry import async_get as _get_dr  # noqa: PLC0415
             from homeassistant.helpers.entity_registry import async_get as _get_er  # noqa: PLC0415
 
             er = _get_er(self._hass)
-            return {e.entity_id: e.area_id for e in er.entities.values()}
+            dr = _get_dr(self._hass)
+            result: Dict[str, Optional[str]] = {}
+            for e in er.entities.values():
+                if e.area_id is not None:
+                    result[e.entity_id] = e.area_id
+                elif e.device_id is not None:
+                    device = dr.async_get(e.device_id)
+                    result[e.entity_id] = device.area_id if device else None
+                else:
+                    result[e.entity_id] = None
+            return result
         try:
-            response = self._client.get("/api/config/entity_registry/list")
-            response.raise_for_status()
-            return {e["entity_id"]: e.get("area_id") for e in response.json()}
+            entity_resp = self._client.get("/api/config/entity_registry/list")
+            entity_resp.raise_for_status()
+            entities = entity_resp.json()
+
+            device_resp = self._client.get("/api/config/device_registry/list")
+            device_resp.raise_for_status()
+            device_area: Dict[str, Optional[str]] = {
+                d["id"]: d.get("area_id") for d in device_resp.json()
+            }
+
+            result = {}
+            for e in entities:
+                entity_area = e.get("area_id")
+                if entity_area is not None:
+                    result[e["entity_id"]] = entity_area
+                elif e.get("device_id") is not None:
+                    result[e["entity_id"]] = device_area.get(e["device_id"])
+                else:
+                    result[e["entity_id"]] = None
+            return result
         except httpx.HTTPError as exc:
-            raise RuntimeError(f"HA REST error fetching entity registry: {exc}") from exc
+            raise RuntimeError(f"HA REST error fetching entity/device registry: {exc}") from exc
 
     # ── Instances ──────────────────────────────────────────────────────────────
 

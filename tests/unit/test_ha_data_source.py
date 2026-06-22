@@ -100,6 +100,8 @@ def _default_router(url, **kwargs):
         return _ok(ALL_AREAS)
     if url == "/api/config/entity_registry/list":
         return _ok(ENTITY_REGISTRY_WITH_AREAS)
+    if url == "/api/config/device_registry/list":
+        return _ok([])  # no devices in the default scenario
     if url == "/api/states":
         return _ok(ALL_STATES)
     if url.startswith("/api/states/"):
@@ -110,16 +112,19 @@ def _default_router(url, **kwargs):
 
 
 # T011: helper to build a custom router for specific test scenarios
-def _make_router(areas=None, registry=None, states=None):
+def _make_router(areas=None, registry=None, states=None, devices=None):
     _areas = areas if areas is not None else ALL_AREAS
     _registry = registry if registry is not None else ENTITY_REGISTRY_WITH_AREAS
     _states = states if states is not None else ALL_STATES
+    _devices = devices if devices is not None else []
 
     def route(url, **kwargs):
         if url == "/api/areas":
             return _ok(_areas)
         if url == "/api/config/entity_registry/list":
             return _ok(_registry)
+        if url == "/api/config/device_registry/list":
+            return _ok(_devices)
         if url == "/api/states":
             return _ok(_states)
         if url.startswith("/api/states/"):
@@ -428,6 +433,24 @@ def test_get_instances_entity_orphan_gets_unassigned_parent(ds, mock_http):
     garden = next(i for i in result if i["elementId"] == "switch.garden")
     assert orphan["parentId"] == "area.unassigned"
     assert garden["parentId"] == "area.kitchen_abc"
+
+
+def test_get_instances_entity_area_via_device_fallback(ds, mock_http):
+    """Entity with no direct area_id but whose device has area_id gets correct parentId."""
+    registry_via_device = [
+        {"entity_id": "light.kitchen", "area_id": None, "device_id": "dev_abc"},
+    ]
+    device_registry = [
+        {"id": "dev_abc", "area_id": "kitchen_abc"},
+    ]
+    states_subset = [LIGHT_ON]
+    mock_http.get.side_effect = _make_router(
+        registry=registry_via_device, devices=device_registry, states=states_subset
+    )
+    result = ds.get_instances(type_id="light")
+    kitchen = next((i for i in result if i["elementId"] == "light.kitchen"), None)
+    assert kitchen is not None
+    assert kitchen["parentId"] == "area.kitchen_abc"
 
 
 def test_get_instances_flat_query_no_area_objects(ds, mock_http):
