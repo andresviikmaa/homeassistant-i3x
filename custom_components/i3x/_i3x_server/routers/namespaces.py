@@ -9,7 +9,13 @@ ns = APIRouter(prefix="", tags=["Explore"])
 
 
 # RFC 4.1.1 - Namespaces
-@ns.get("/namespaces", summary="Get Namespaces", operation_id="getNamespaces", response_model=SuccessResponse[List[Namespace]], responses={**BASE_ERROR_RESPONSES})
+@ns.get(
+    "/namespaces",
+    summary="Get Namespaces",
+    operation_id="getNamespaces",
+    response_model=SuccessResponse[List[Namespace]],
+    responses={**BASE_ERROR_RESPONSES},
+)
 def get_namespaces(data_source=Depends(get_data_source)):
     """Get all Namespaces"""
     return success_response(data_source.get_namespaces())

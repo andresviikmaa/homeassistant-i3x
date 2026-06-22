@@ -5,14 +5,22 @@ from models import ErrorResponse
 
 # Shared response schema dicts for use in route decorators
 BASE_ERROR_RESPONSES = {
-    "default": {"model": ErrorResponse, "description": "Error — see responseDetail.code for the HTTP status code (400, 401, 403, 404, 500, etc.)"},
+    "default": {
+        "model": ErrorResponse,
+        "description": "Error — see responseDetail.code for the HTTP status code (400, 401, 403, 404, 500, etc.)",
+    },
 }
 
 NOT_FOUND_RESPONSE = {
-    404: {"model": ErrorResponse, "description": "Not Found — ElementId or resource does not exist"},
+    404: {
+        "model": ErrorResponse,
+        "description": "Not Found — ElementId or resource does not exist",
+    },
 }
 
-PARTIAL_CONTENT_DESCRIPTION = "Partial Content — server-imposed depth limit reached; response contains available data only"
+PARTIAL_CONTENT_DESCRIPTION = (
+    "Partial Content — server-imposed depth limit reached; response contains available data only"
+)
 
 
 def get_data_source(request: Request) -> Any:
@@ -20,7 +28,15 @@ def get_data_source(request: Request) -> Any:
     return request.app.state.data_source
 
 
-OBJECT_TYPE_FIELDS = {"elementId", "displayName", "namespaceUri", "sourceTypeId", "version", "schema", "related"}
+OBJECT_TYPE_FIELDS = {
+    "elementId",
+    "displayName",
+    "namespaceUri",
+    "sourceTypeId",
+    "version",
+    "schema",
+    "related",
+}
 
 
 def formatObjectType(type_def: Any) -> Any:
@@ -49,13 +65,21 @@ def success_response(result):
 
 
 _HTTP_TITLES = {
-    400: "Bad Request", 401: "Unauthorized", 403: "Forbidden",
-    404: "Not Found", 500: "Internal Server Error", 501: "Not Implemented",
+    400: "Bad Request",
+    401: "Unauthorized",
+    403: "Forbidden",
+    404: "Not Found",
+    500: "Internal Server Error",
+    501: "Not Implemented",
 }
+
 
 def error_response(detail, status=500):
     title = _HTTP_TITLES.get(status, "Error")
-    return {"success": False, "responseDetail": {"title": title, "status": status, "detail": detail}}
+    return {
+        "success": False,
+        "responseDetail": {"title": title, "status": status, "detail": detail},
+    }
 
 
 def bulk_response(results):
@@ -63,13 +87,25 @@ def bulk_response(results):
     return {"success": overall_success, "results": results}
 
 
-def getObject(instance: Any, includeMetadata: bool, type_info: Any = None, extra_attrs: Any = None) -> Any:
+def getObject(
+    instance: Any, includeMetadata: bool, type_info: Any = None, extra_attrs: Any = None
+) -> Any:
     """Helper to format object with or without metadata.
 
     extra_attrs: dict of {attrName: schema_fragment} for attributes present in the
     instance's value but not declared in its ObjectType. Pass None to skip the check.
     """
-    STANDARD_FIELDS = {"elementId", "displayName", "description", "typeElementId", "parentId", "isComposition", "namespaceUri", "relationships", "records"}
+    STANDARD_FIELDS = {
+        "elementId",
+        "displayName",
+        "description",
+        "typeElementId",
+        "parentId",
+        "isComposition",
+        "namespaceUri",
+        "relationships",
+        "records",
+    }
 
     is_extended = bool(extra_attrs)
     base = {
@@ -88,7 +124,7 @@ def getObject(instance: Any, includeMetadata: bool, type_info: Any = None, extra
         metadata["typeNamespaceUri"] = type_info.get("namespaceUri")
         metadata["sourceTypeId"] = type_info.get("sourceTypeId")
     if instance.get("description") is not None:
-        metadata["description"] = instance["description"]        
+        metadata["description"] = instance["description"]
     metadata["relationships"] = instance.get("relationships", {})
 
     if extra_attrs:
@@ -97,7 +133,8 @@ def getObject(instance: Any, includeMetadata: bool, type_info: Any = None, extra
     # Collect vendor/server-defined instance-level properties (RFC 3.1.2 optional metadata)
     # into metadata.system. Values are limited to primitives (string, number, boolean).
     system = {
-        k: v for k, v in instance.items()
+        k: v
+        for k, v in instance.items()
         if k not in STANDARD_FIELDS and isinstance(v, (str, int, float, bool))
     }
     if system:
@@ -106,8 +143,9 @@ def getObject(instance: Any, includeMetadata: bool, type_info: Any = None, extra
     return {**base, "metadata": metadata}
 
 
-
-def transform_value_result(element_id: str, ds_result: Any, instance: Any, is_history: bool = False) -> tuple:
+def transform_value_result(
+    element_id: str, ds_result: Any, instance: Any, is_history: bool = False
+) -> tuple:
     """
     Converts data source {elementId: {data: [VQT...], _truncated: bool, childId: {...}}}
     to the response format described in the Implementation Guide.
@@ -140,7 +178,7 @@ def transform_value_result(element_id: str, ds_result: Any, instance: Any, is_hi
             "values": [
                 make_vqt(vqt.get("value"), vqt.get("quality"), vqt.get("timestamp"))
                 for vqt in data_list
-            ]
+            ],
         }
         if child_keys:
             components = {}
@@ -169,7 +207,10 @@ def transform_value_result(element_id: str, ds_result: Any, instance: Any, is_hi
             if isinstance(child_data, dict) and "data" in child_data:
                 child_vqt = child_data["data"][0] if child_data["data"] else {}
                 child_entry = make_vqt(
-                    child_vqt.get("value"), child_vqt.get("quality"), child_vqt.get("timestamp"), _now
+                    child_vqt.get("value"),
+                    child_vqt.get("quality"),
+                    child_vqt.get("timestamp"),
+                    _now,
                 )
                 if child_data.get("_truncated"):
                     was_truncated = True
@@ -179,7 +220,12 @@ def transform_value_result(element_id: str, ds_result: Any, instance: Any, is_hi
 
         return {
             "isComposition": is_composition,
-            **make_vqt(parent_vqt.get("value"), parent_vqt.get("quality"), parent_vqt.get("timestamp"), _now),
+            **make_vqt(
+                parent_vqt.get("value"),
+                parent_vqt.get("quality"),
+                parent_vqt.get("timestamp"),
+                _now,
+            ),
             "components": components,
         }, was_truncated
     else:
@@ -193,7 +239,9 @@ def transform_value_result(element_id: str, ds_result: Any, instance: Any, is_hi
         }, was_truncated
 
 
-def getSubscriptionValue(instance: Any, record: Any, maxDepth: int = 1, data_source: Any = None) -> Any:
+def getSubscriptionValue(
+    instance: Any, record: Any, maxDepth: int = 1, data_source: Any = None
+) -> Any:
     """
     Helper to get subscription value in flat {elementId, value, quality, timestamp} format.
 
@@ -209,13 +257,15 @@ def getSubscriptionValue(instance: Any, record: Any, maxDepth: int = 1, data_sou
     element_id = instance["elementId"]
 
     # If maxDepth != 1 (i.e., recursion is needed) and we have a data_source, fetch the full recursive structure
-    should_recurse = (maxDepth == 0 or maxDepth > 1)
+    should_recurse = maxDepth == 0 or maxDepth > 1
     if should_recurse and data_source is not None:
         ds_result = data_source.get_instance_values_by_id(
             element_id, maxDepth=maxDepth, returnHistory=False
         )
         if ds_result and element_id in ds_result:
-            transformed, _ = transform_value_result(element_id, ds_result, instance, is_history=False)
+            transformed, _ = transform_value_result(
+                element_id, ds_result, instance, is_history=False
+            )
             if isinstance(transformed, dict):
                 result = {
                     "elementId": element_id,

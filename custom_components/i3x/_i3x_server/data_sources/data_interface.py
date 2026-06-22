@@ -7,9 +7,7 @@ class I3XDataSource(ABC):
     """Abstract interface for I3X data sources"""
 
     @abstractmethod
-    def start(
-        self, update_callback: Optional[Callable[[Dict[str, Any]], None]] = None
-    ) -> None:
+    def start(self, update_callback: Optional[Callable[[Dict[str, Any]], None]] = None) -> None:
         """Initialize and start the data source connection"""
         pass
 
@@ -24,9 +22,7 @@ class I3XDataSource(ABC):
         pass
 
     @abstractmethod
-    def get_object_types(
-        self, namespace_uri: Optional[str] = None
-    ) -> List[Dict[str, Any]]:
+    def get_object_types(self, namespace_uri: Optional[str] = None) -> List[Dict[str, Any]]:
         """Return array of Type definitions, optionally filtered by NamespaceURI"""
         pass
 
@@ -46,7 +42,9 @@ class I3XDataSource(ABC):
         pass
 
     @abstractmethod
-    def get_instances(self, type_id: Optional[str] = None, root: bool = False) -> List[Dict[str, Any]]:
+    def get_instances(
+        self, type_id: Optional[str] = None, root: bool = False
+    ) -> List[Dict[str, Any]]:
         """Return array of instance objects, optionally filtered by Type ElementId. If root=True, return only root objects (those with no parent)."""
         pass
 
@@ -87,9 +85,7 @@ class I3XDataSource(ABC):
         pass
 
     @abstractmethod
-    def update_instance_value(
-        self, element_id: str, value: Any
-    ) -> List[Dict[str, Any]]:
+    def update_instance_value(self, element_id: str, value: Any) -> List[Dict[str, Any]]:
         """Update values for specified element IDs"""
         pass
 

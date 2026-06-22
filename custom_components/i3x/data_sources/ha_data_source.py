@@ -19,6 +19,15 @@ from data_sources.data_interface import I3XDataSource  # noqa: E402
 SUPPORTED_DOMAINS = ["light", "switch", "sensor", "binary_sensor", "climate", "cover"]
 HA_NAMESPACE_URI = "https://home-assistant.io"
 
+# T002: Area type constant — added alongside the 6 entity domain types
+_AREA_TYPE: Dict[str, Any] = {
+    "elementId": "area",
+    "displayName": "Area",
+    "namespaceUri": HA_NAMESPACE_URI,
+    "sourceTypeId": "area",
+    "schema": {"type": "object", "properties": {"name": {"type": "string"}}},
+}
+
 _OBJECT_TYPES = [
     {
         "elementId": domain,
@@ -28,18 +37,34 @@ _OBJECT_TYPES = [
         "schema": {"type": "object", "properties": {"state": {"type": "string"}}},
     }
     for domain in SUPPORTED_DOMAINS
-]
+] + [_AREA_TYPE]
 _OBJECT_TYPES_BY_ID = {t["elementId"]: t for t in _OBJECT_TYPES}
 
+# T003: Synthetic area for entities with no HA area assignment
+_UNASSIGNED_AREA: Dict[str, str] = {"area_id": "unassigned", "name": "Unassigned"}
 
-def _make_instance(state: Dict[str, Any]) -> Dict[str, Any]:
+
+# T004: area_id param sets parentId; None → "area.unassigned"
+def _make_instance(state: Dict[str, Any], area_id: Optional[str] = None) -> Dict[str, Any]:
     entity_id = state["entity_id"]
     return {
         "elementId": entity_id,
         "displayName": state.get("attributes", {}).get("friendly_name", entity_id),
         "typeElementId": entity_id.split(".")[0],
-        "parentId": None,
+        "parentId": f"area.{area_id}" if area_id else "area.unassigned",
         "isComposition": False,
+        "namespaceUri": HA_NAMESPACE_URI,
+    }
+
+
+# T003: Area instance helper
+def _make_area_instance(area: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "elementId": f"area.{area['area_id']}",
+        "displayName": area["name"],
+        "typeElementId": "area",
+        "parentId": None,
+        "isComposition": True,
         "namespaceUri": HA_NAMESPACE_URI,
     }
 
@@ -137,15 +162,55 @@ class HADataSource(I3XDataSource):
         response.raise_for_status()
         return response.json()
 
+    # ── Area fetching (T005, T006) ─────────────────────────────────────────────
+
+    def _fetch_areas(self) -> List[Dict[str, Any]]:
+        """Return HA areas. Hass-native: area registry; REST: GET /api/areas."""
+        if self._hass is not None:
+            from homeassistant.helpers.area_registry import async_get as _get_ar  # noqa: PLC0415
+
+            ar = _get_ar(self._hass)
+            return [{"area_id": a.id, "name": a.name} for a in ar.areas.values()]
+        try:
+            response = self._client.get("/api/areas")
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"HA REST error fetching areas: {exc}") from exc
+
+    def _fetch_entity_area_map(self) -> Dict[str, Optional[str]]:
+        """Return {entity_id: area_id} for all HA entities. area_id is None when unassigned."""
+        if self._hass is not None:
+            from homeassistant.helpers.entity_registry import async_get as _get_er  # noqa: PLC0415
+
+            er = _get_er(self._hass)
+            return {e.entity_id: e.area_id for e in er.entities.values()}
+        try:
+            response = self._client.get("/api/config/entity_registry/list")
+            response.raise_for_status()
+            return {e["entity_id"]: e.get("area_id") for e in response.json()}
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"HA REST error fetching entity registry: {exc}") from exc
+
     # ── Instances ──────────────────────────────────────────────────────────────
 
     def get_instances(
         self, type_id: Optional[str] = None, root: bool = False
     ) -> List[Dict[str, Any]]:
+        # T008: area query branch
+        if type_id == "area":
+            return self._get_area_instances()
+
+        # Entity query: fetch area context first, then states
+        areas = self._fetch_areas()
+        known_area_ids = {a["area_id"] for a in areas}
+        entity_area_map = self._fetch_entity_area_map()
+
         try:
             states = self._fetch_all_states()
         except httpx.HTTPError as exc:
             raise RuntimeError(f"HA REST error fetching states: {exc}") from exc
+
         result = []
         for state in states:
             domain = state["entity_id"].split(".")[0]
@@ -153,15 +218,57 @@ class HADataSource(I3XDataSource):
                 continue
             if type_id is not None and domain != type_id:
                 continue
-            result.append(_make_instance(state))
+            raw_area_id = entity_area_map.get(state["entity_id"])
+            # Stale area_id (entity references deleted area) → treat as unassigned
+            area_id = raw_area_id if raw_area_id in known_area_ids else None
+            result.append(_make_instance(state, area_id=area_id))
+        return result
+
+    def _get_area_instances(self) -> List[Dict[str, Any]]:
+        areas = self._fetch_areas()
+        entity_area_map = self._fetch_entity_area_map()
+        known_area_ids = {a["area_id"] for a in areas}
+
+        # Unassigned area present when any SUPPORTED_DOMAINS entity has no/stale area
+        has_unassigned = any(
+            v is None or v not in known_area_ids
+            for k, v in entity_area_map.items()
+            if k.split(".")[0] in SUPPORTED_DOMAINS
+        )
+
+        result = [_make_area_instance(a) for a in areas]
+        if has_unassigned:
+            result.append(_make_area_instance(_UNASSIGNED_AREA))
         return result
 
     def get_instance_by_id(self, element_id: str) -> Optional[Dict[str, Any]]:
+        # T009: area ID detection by "area." prefix
+        if element_id.startswith("area."):
+            return self._get_area_instance_by_id(element_id)
+
         domain = element_id.split(".")[0]
         if domain not in SUPPORTED_DOMAINS:
             return None
+        entity_area_map = self._fetch_entity_area_map()
+        area_id = entity_area_map.get(element_id)
         state = self._fetch_state(element_id)
-        return _make_instance(state) if state is not None else None
+        return _make_instance(state, area_id=area_id) if state is not None else None
+
+    def _get_area_instance_by_id(self, element_id: str) -> Optional[Dict[str, Any]]:
+        if element_id == "area.unassigned":
+            entity_area_map = self._fetch_entity_area_map()
+            areas = self._fetch_areas()
+            known_area_ids = {a["area_id"] for a in areas}
+            has_unassigned = any(
+                v is None or v not in known_area_ids
+                for k, v in entity_area_map.items()
+                if k.split(".")[0] in SUPPORTED_DOMAINS
+            )
+            return _make_area_instance(_UNASSIGNED_AREA) if has_unassigned else None
+        ha_area_id = element_id[5:]  # strip "area." prefix
+        areas = self._fetch_areas()
+        match = next((a for a in areas if a["area_id"] == ha_area_id), None)
+        return _make_area_instance(match) if match else None
 
     def get_related_instances(
         self, element_id: str, relationship_type: Optional[str] = None

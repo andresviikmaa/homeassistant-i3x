@@ -12,7 +12,8 @@ from models import (
     CreateSubscriptionRequest,
     RegisterMonitoredItemsRequest,
     UnregisterMonitoredItemsRequest,
-    StreamRequest, SyncRequest,
+    StreamRequest,
+    SyncRequest,
     DeleteSubscriptionsRequest,
     ListSubscriptionsRequest,
     CreateSubscriptionResponse,
@@ -21,7 +22,14 @@ from models import (
     SyncBatch,
     SubscriptionDetail,
 )
-from .utils import getSubscriptionValue, success_response, bulk_response, get_data_source, BASE_ERROR_RESPONSES, NOT_FOUND_RESPONSE
+from .utils import (
+    getSubscriptionValue,
+    success_response,
+    bulk_response,
+    get_data_source,
+    BASE_ERROR_RESPONSES,
+    NOT_FOUND_RESPONSE,
+)
 
 PARTIAL_CONTENT_DESCRIPTION = "Some updates were dropped from the subscription queue due to overflow. See the `detail` field in the response body."
 
@@ -33,16 +41,24 @@ class Subscription(BaseModel):
     displayName: Optional[str] = None
     created: str
     monitoredObjects: List[dict] = []  # Each entry: {"elementId": str, "maxDepth": int}
-    stagedUpdates: List[Any] = []  # Raw updates queued from data source, not yet batched. Each item: {elementId, value, quality, timestamp}
-    batches: List[Any] = []        # Batched updates returned to client but not yet acked. Each item: {sequenceNumber, updates: [...]}
+    stagedUpdates: List[Any] = (
+        []
+    )  # Raw updates queued from data source, not yet batched. Each item: {elementId, value, quality, timestamp}
+    batches: List[Any] = (
+        []
+    )  # Batched updates returned to client but not yet acked. Each item: {sequenceNumber, updates: [...]}
     max_queue_size: int = 1000
-    nextSequence: int = 1           # Sequence number for the next batch created on /sync
-    lastAckedSequence: int = 0      # Highest sequence number acknowledged by the client
-    droppedCount: int = 0           # Updates dropped from stagedUpdates since last client ack
-    ttl_seconds: int = 300          # Idle TTL: subscription auto-deleted if no /sync or active stream within this window
-    last_activity: str = ""         # ISO timestamp of last /sync, /ack, or stream open
+    nextSequence: int = 1  # Sequence number for the next batch created on /sync
+    lastAckedSequence: int = 0  # Highest sequence number acknowledged by the client
+    droppedCount: int = 0  # Updates dropped from stagedUpdates since last client ack
+    ttl_seconds: int = (
+        300  # Idle TTL: subscription auto-deleted if no /sync or active stream within this window
+    )
+    last_activity: str = ""  # ISO timestamp of last /sync, /ack, or stream open
     is_streaming: bool = False  # True when SSE connection is active
-    stream_generation: int = 0  # incremented each time a new stream is opened; old generators exit when this changes
+    stream_generation: int = (
+        0  # incremented each time a new stream is opened; old generators exit when this changes
+    )
     # Exclude these fields from JSON serialization/schema
     handler: Callable[[Any], None] | None = Field(exclude=True, default=None)
     event_loop: Any | None = Field(exclude=True, default=None)
@@ -63,7 +79,8 @@ def _find_sub(request: Request, subscription_id: str, client_id: str) -> Optiona
     """
     return next(
         (
-            s for s in request.app.state.I3X_DATA_SUBSCRIPTIONS
+            s
+            for s in request.app.state.I3X_DATA_SUBSCRIPTIONS
             if s.subscriptionId == subscription_id and s.clientId == client_id
         ),
         None,
@@ -95,8 +112,13 @@ def create_subscription(request: Request, subscription: CreateSubscriptionReques
     )
     request.app.state.I3X_DATA_SUBSCRIPTIONS.append(new_sub)
 
-    return success_response({"clientId": subscription.clientId, "subscriptionId": subscription_id, "displayName": subscription.displayName})
-
+    return success_response(
+        {
+            "clientId": subscription.clientId,
+            "subscriptionId": subscription_id,
+            "displayName": subscription.displayName,
+        }
+    )
 
 
 # RFC 4.2.3.2 - Register Monitored Items
@@ -118,7 +140,17 @@ def register_objects(request: Request, req: RegisterMonitoredItemsRequest):
 
     for eid in req.elementIds:
         if not data_source.get_instance_by_id(eid):
-            results.append({"success": False, "elementId": eid, "responseDetail": {"title": "Not Found", "status": 404, "detail": f"Element not found: {eid}"}})
+            results.append(
+                {
+                    "success": False,
+                    "elementId": eid,
+                    "responseDetail": {
+                        "title": "Not Found",
+                        "status": 404,
+                        "detail": f"Element not found: {eid}",
+                    },
+                }
+            )
             continue
         tree = collect_instance_tree(eid, req.maxDepth, 0, data_source.get_all_instances())
         for item in tree:
@@ -149,7 +181,17 @@ def unregister_objects(request: Request, req: UnregisterMonitoredItemsRequest):
 
     for eid in req.elementIds:
         if not data_source.get_instance_by_id(eid):
-            results.append({"success": False, "elementId": eid, "responseDetail": {"title": "Not Found", "status": 404, "detail": f"Element not found: {eid}"}})
+            results.append(
+                {
+                    "success": False,
+                    "elementId": eid,
+                    "responseDetail": {
+                        "title": "Not Found",
+                        "status": 404,
+                        "detail": f"Element not found: {eid}",
+                    },
+                }
+            )
             continue
         sub.monitoredObjects = [m for m in sub.monitoredObjects if m["elementId"] != eid]
         results.append({"success": True, "elementId": eid, "result": None})
@@ -202,9 +244,7 @@ async def stream_subscription(request: Request, req: StreamRequest):
     sub.is_streaming = True
     sub.handler = push_update_to_client
     sub.event_loop = None
-    sub.streaming_response = StreamingResponse(
-        event_stream(), media_type="text/event-stream"
-    )
+    sub.streaming_response = StreamingResponse(event_stream(), media_type="text/event-stream")
 
     # Clear staged updates when switching to streaming — client will receive live SSE going forward
     sub.stagedUpdates.clear()
@@ -244,7 +284,9 @@ def sync_subscription(request: Request, req: SyncRequest):
             sub.batches.clear()
             sub.lastAckedSequence = sub.nextSequence - 1
         else:
-            sub.batches = [b for b in sub.batches if b.get("sequenceNumber", 0) > req.lastSequenceNumber]
+            sub.batches = [
+                b for b in sub.batches if b.get("sequenceNumber", 0) > req.lastSequenceNumber
+            ]
             sub.lastAckedSequence = max(sub.lastAckedSequence, req.lastSequenceNumber)
 
     # Detect data loss before resetting the counter
@@ -305,7 +347,17 @@ def delete_subscriptions(request: Request, req: DeleteSubscriptionsRequest):
             request.app.state.I3X_DATA_SUBSCRIPTIONS.pop(index)
             results.append({"success": True, "subscriptionId": sub_id, "result": None})
         else:
-            results.append({"success": False, "subscriptionId": sub_id, "responseDetail": {"title": "Not Found", "status": 404, "detail": f"Subscription not found: {sub_id}"}})
+            results.append(
+                {
+                    "success": False,
+                    "subscriptionId": sub_id,
+                    "responseDetail": {
+                        "title": "Not Found",
+                        "status": 404,
+                        "detail": f"Subscription not found: {sub_id}",
+                    },
+                }
+            )
 
     return bulk_response(results)
 
@@ -325,17 +377,29 @@ def list_subscriptions(request: Request, req: ListSubscriptionsRequest):
     for sub_id in req.subscriptionIds:
         sub = _find_sub(request, sub_id, req.clientId)
         if sub:
-            results.append({
-                "success": True,
-                "subscriptionId": sub_id,
-                "result": {
-                    "subscriptionId": sub.subscriptionId,
-                    "displayName": sub.displayName,
-                    "monitoredObjects": sub.monitoredObjects,
-                },
-            })
+            results.append(
+                {
+                    "success": True,
+                    "subscriptionId": sub_id,
+                    "result": {
+                        "subscriptionId": sub.subscriptionId,
+                        "displayName": sub.displayName,
+                        "monitoredObjects": sub.monitoredObjects,
+                    },
+                }
+            )
         else:
-            results.append({"success": False, "subscriptionId": sub_id, "responseDetail": {"title": "Not Found", "status": 404, "detail": f"Subscription not found: {sub_id}"}})
+            results.append(
+                {
+                    "success": False,
+                    "subscriptionId": sub_id,
+                    "responseDetail": {
+                        "title": "Not Found",
+                        "status": 404,
+                        "detail": f"Subscription not found: {sub_id}",
+                    },
+                }
+            )
 
     return bulk_response(results)
 
@@ -353,12 +417,16 @@ def handle_data_source_update(instance, value, I3X_DATA_SUBSCRIPTIONS, data_sour
 
             # Check if this update is for a monitored element
             element_id = instance.get("elementId")
-            monitored = next((m for m in sub.monitoredObjects if m["elementId"] == element_id), None)
+            monitored = next(
+                (m for m in sub.monitoredObjects if m["elementId"] == element_id), None
+            )
             if element_id and monitored:
 
                 if sub.is_streaming and sub.handler:
                     # Stream mode: immediate delivery via SSE handler
-                    updateValue = getSubscriptionValue(instance, value, maxDepth=monitored["maxDepth"], data_source=data_source)
+                    updateValue = getSubscriptionValue(
+                        instance, value, maxDepth=monitored["maxDepth"], data_source=data_source
+                    )
                     try:
                         sub.handler(updateValue)
                     except Exception as e:
@@ -368,7 +436,9 @@ def handle_data_source_update(instance, value, I3X_DATA_SUBSCRIPTIONS, data_sour
                         sub.handler = None
                 else:
                     # Queue mode: stage for later batching on /sync
-                    update_value = getSubscriptionValue(instance, value, maxDepth=monitored["maxDepth"], data_source=data_source)
+                    update_value = getSubscriptionValue(
+                        instance, value, maxDepth=monitored["maxDepth"], data_source=data_source
+                    )
                     # Enforce FIFO with max queue size — oldest staged update is dropped first
                     if len(sub.stagedUpdates) >= sub.max_queue_size:
                         sub.stagedUpdates.pop(0)
@@ -376,6 +446,7 @@ def handle_data_source_update(instance, value, I3X_DATA_SUBSCRIPTIONS, data_sour
                     sub.stagedUpdates.append(update_value)
     except Exception as e:
         import traceback
+
         print(f"Error routing data source update: {e}\n{traceback.format_exc()}")
 
 
@@ -392,9 +463,11 @@ def subscription_worker(I3X_DATA_SUBSCRIPTIONS, running_flag):
 
         now = datetime.now(timezone.utc)
         expired = [
-            s for s in I3X_DATA_SUBSCRIPTIONS
-            if not s.is_streaming and s.last_activity and
-            (now - datetime.fromisoformat(s.last_activity)).total_seconds() > s.ttl_seconds
+            s
+            for s in I3X_DATA_SUBSCRIPTIONS
+            if not s.is_streaming
+            and s.last_activity
+            and (now - datetime.fromisoformat(s.last_activity)).total_seconds() > s.ttl_seconds
         ]
         for sub in expired:
             I3X_DATA_SUBSCRIPTIONS.remove(sub)
@@ -402,9 +475,7 @@ def subscription_worker(I3X_DATA_SUBSCRIPTIONS, running_flag):
 
 
 # Recursively collect an instance tree starting from root_id
-def collect_instance_tree(
-    root_id: str, max_depth: int = 0, depth: int = 0, instances=[]
-):
+def collect_instance_tree(root_id: str, max_depth: int = 0, depth: int = 0, instances=[]):
     collected = []
     for inst in instances:
         if inst["elementId"] == root_id:
@@ -413,8 +484,6 @@ def collect_instance_tree(
                 children = [i for i in instances if i.get("parentId") == root_id]
                 for child in children:
                     collected.extend(
-                        collect_instance_tree(
-                            child["elementId"], max_depth, depth + 1, instances
-                        )
+                        collect_instance_tree(child["elementId"], max_depth, depth + 1, instances)
                     )
     return collected
